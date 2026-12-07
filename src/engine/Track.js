@@ -12,43 +12,95 @@ function createAsphaltTexture() {
   const ctx = canvas.getContext('2d');
 
   // Base dark asphalt
-  ctx.fillStyle = '#262930';
+  ctx.fillStyle = '#252830';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Fine aggregate grain
+  // Fine aggregate grain + subtle longitudinal tire wear streaks for stronger speed perception
   for (let i = 0; i < 18000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const v = 28 + Math.floor(Math.random() * 26);
+    const v = 26 + Math.floor(Math.random() * 30);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     ctx.fillRect(x, y, 2, 2);
+  }
+  for (let i = 0; i < 240; i++) {
+    const x = 24 + Math.random() * 464;
+    const y = Math.random() * 512;
+    const h = 18 + Math.random() * 46;
+    const bright = Math.random() > 0.55;
+    ctx.fillStyle = bright ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(x, y, 2, h);
   }
 
   // Subtle rubber racing groove in middle
   const grad = ctx.createLinearGradient(0, 0, 512, 0);
   grad.addColorStop(0.0, 'rgba(0,0,0,0)');
-  grad.addColorStop(0.25, 'rgba(12,12,15,0.28)');
+  grad.addColorStop(0.25, 'rgba(10,10,14,0.32)');
   grad.addColorStop(0.5, 'rgba(10,10,12,0.18)');
-  grad.addColorStop(0.75, 'rgba(12,12,15,0.28)');
+  grad.addColorStop(0.75, 'rgba(10,10,14,0.32)');
   grad.addColorStop(1.0, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Crisp white track edge lines
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(10, 0, 10, 512);
-  ctx.fillRect(492, 0, 10, 512);
+  // Crisp white track edge lines + subtle periodic edge ticks for peripheral speed flow
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillRect(10, 0, 11, 512);
+  ctx.fillRect(491, 0, 11, 512);
+  ctx.fillStyle = 'rgba(226,232,240,0.22)';
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillRect(24, y, 6, 22);
+    ctx.fillRect(482, y, 6, 22);
+  }
 
-  // Subtle dashed centerline
-  ctx.fillStyle = 'rgba(226,232,240,0.14)';
-  ctx.fillRect(254, 40, 4, 180);
-  ctx.fillRect(254, 296, 4, 180);
+  // Crisp dashed centerline
+  ctx.fillStyle = 'rgba(226,232,240,0.18)';
+  ctx.fillRect(254, 24, 4, 110);
+  ctx.fillRect(254, 194, 4, 110);
+  ctx.fillRect(254, 364, 4, 110);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createRacingLineTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 256);
+
+  // Soft center glow band
+  const bg = ctx.createLinearGradient(0, 0, 128, 0);
+  bg.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+  bg.addColorStop(0.22, 'rgba(255,255,255,0.28)');
+  bg.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+  bg.addColorStop(0.78, 'rgba(255,255,255,0.28)');
+  bg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Two crisp forward-pointing chevrons per tile (+V points forward along track)
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  for (const baseY of [28, 156]) {
+    ctx.beginPath();
+    ctx.moveTo(64, baseY);          // tip (top = higher V when flipped or bottom)
+    ctx.lineTo(114, baseY + 56);
+    ctx.lineTo(96, baseY + 74);
+    ctx.lineTo(64, baseY + 38);
+    ctx.lineTo(32, baseY + 74);
+    ctx.lineTo(14, baseY + 56);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -178,8 +230,24 @@ export class Track {
     this.group = new THREE.Group();
     this.startLightMeshes = [];
 
+    // Physical tire barrier colliders + spatial buckets
+    this.tireBarriers = [];
+    this.tireBarrierBuckets = new Map();
+    this.tireInst = null;
+    this._tireDummy = new THREE.Object3D();
+
+    // Dynamic racing / braking line
+    this.idealLine = [];
+    this.racingLineMesh = null;
+    this.racingLineVisible = true;
+    this._rlColorGreen = new THREE.Color('#22c55e');
+    this._rlColorYellow = new THREE.Color('#facc15');
+    this._rlColorRed = new THREE.Color('#ff2438');
+    this._rlTmpColor = new THREE.Color();
+
     this._buildSamples();
     this._buildMeshes();
+    this._buildRacingLine();
   }
 
   _buildSamples() {
@@ -382,7 +450,7 @@ export class Track {
       normals.push(s.normal.x, s.normal.y, s.normal.z);
       normals.push(s.normal.x, s.normal.y, s.normal.z);
 
-      const v = (i / N) * (this.totalLength / 18);
+      const v = (i / N) * (this.totalLength / 10);
       uvs.push(0, v);
       uvs.push(1, v);
 
@@ -675,14 +743,16 @@ export class Track {
     postInst.instanceMatrix.needsUpdate = true;
     this.group.add(postInst);
 
-    // 4. FIA Red/White Tire Barriers on outside of sharp corners
+    // 4. Physical FIA Red/White Tire Barriers on outside of corners (solid + compressible on impact!)
     const tireEntries = [];
-    for (let i = 0; i < N; i += 2) {
+    for (let i = 0; i < N; i++) {
       const s = this.samples[i];
-      if (Math.abs(s.curvature) > 0.0115) {
-        const outsideSide = -Math.sign(s.curvature) || 1;
+      if (Math.abs(s.curvature) > 0.0095) {
+        // curvature < 0 turns toward +right (inside = +right, outside = -right = Math.sign(curvature))
+        const outsideSide = Math.sign(s.curvature) || 1;
         tireEntries.push({
           sample: s,
+          sampleIndex: i,
           side: outsideSide,
           isRed: Math.floor(i / 2) % 2 === 0,
         });
@@ -690,9 +760,10 @@ export class Track {
     }
 
     if (tireEntries.length > 0) {
-      const tireGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.86, 12);
-      const tireMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.05 });
+      const tireGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.90, 12);
+      const tireMat = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0.05 });
       const tireInst = new THREE.InstancedMesh(tireGeo, tireMat, tireEntries.length);
+      tireInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       tireInst.castShadow = true;
       tireInst.receiveShadow = true;
 
@@ -702,18 +773,121 @@ export class Track {
       tireEntries.forEach((entry, idx) => {
         const s = entry.sample;
         const p = s.pos.clone()
-          .addScaledVector(s.right, entry.side * (this.barrierOffset - 0.55))
-          .addScaledVector(s.normal, 0.42);
+          .addScaledVector(s.right, entry.side * (this.barrierOffset - 0.54))
+          .addScaledVector(s.normal, 0.45);
         dummy.position.copy(p);
         basisMat.makeBasis(s.right, s.normal, s.tangent);
         dummy.quaternion.setFromRotationMatrix(basisMat);
         dummy.updateMatrix();
         tireInst.setMatrixAt(idx, dummy.matrix);
         tireInst.setColorAt(idx, entry.isRed ? cRed : cWhite);
+
+        const tb = {
+          idx,
+          sampleIndex: entry.sampleIndex,
+          side: entry.side,
+          outDir: s.right.clone().multiplyScalar(entry.side),
+          basePos: p.clone(),
+          pos: p.clone(),
+          radius: 0.48,
+          quat: dummy.quaternion.clone(),
+          disp: new THREE.Vector3(),
+          vel: new THREE.Vector3(),
+          active: false,
+        };
+        this.tireBarriers.push(tb);
+
+        const bucketKey = Math.floor(entry.sampleIndex / 10);
+        if (!this.tireBarrierBuckets.has(bucketKey)) {
+          this.tireBarrierBuckets.set(bucketKey, []);
+        }
+        this.tireBarrierBuckets.get(bucketKey).push(tb);
       });
       tireInst.instanceMatrix.needsUpdate = true;
       if (tireInst.instanceColor) tireInst.instanceColor.needsUpdate = true;
+      this.tireInst = tireInst;
       this.group.add(tireInst);
+    }
+  }
+
+  getNearbyTireBarriers(sampleIndex) {
+    if (this.tireBarriers.length === 0) return [];
+    const numBuckets = Math.ceil(this.sampleCount / 10);
+    const centerBucket = Math.floor(sampleIndex / 10);
+    const result = [];
+    for (let offset = -1; offset <= 1; offset++) {
+      const b = ((centerBucket + offset) % numBuckets + numBuckets) % numBuckets;
+      const list = this.tireBarrierBuckets.get(b);
+      if (list) {
+        for (let i = 0; i < list.length; i++) {
+          result.push(list[i]);
+        }
+      }
+    }
+    return result;
+  }
+
+  hitTireBarrier(tb, pushX, pushZ, impactSpeed) {
+    const strength = Math.min(4.8, impactSpeed * 0.24);
+    tb.vel.x += pushX * strength;
+    tb.vel.z += pushZ * strength;
+    tb.active = true;
+
+    // Ripple slight compression to immediate neighbors in the tire stack
+    for (const delta of [-1, 1]) {
+      const neighbor = this.tireBarriers[tb.idx + delta];
+      if (neighbor && Math.abs(neighbor.sampleIndex - tb.sampleIndex) <= 2) {
+        neighbor.vel.x += pushX * strength * 0.45;
+        neighbor.vel.z += pushZ * strength * 0.45;
+        neighbor.active = true;
+      }
+    }
+  }
+
+  updateTireBarriers(dt) {
+    if (!this.tireInst || this.tireBarriers.length === 0) return;
+    let dirty = false;
+    const dummy = this._tireDummy;
+
+    for (let i = 0; i < this.tireBarriers.length; i++) {
+      const tb = this.tireBarriers[i];
+      if (!tb.active) continue;
+
+      // Damped spring back to base position
+      const k = 42;
+      const damp = 9.5;
+      tb.vel.x += (-k * tb.disp.x - damp * tb.vel.x) * dt;
+      tb.vel.z += (-k * tb.disp.z - damp * tb.vel.z) * dt;
+      tb.disp.x += tb.vel.x * dt;
+      tb.disp.z += tb.vel.z * dt;
+
+      // Clamp displacement so tires compress toward guardrail without clipping through
+      const maxDisp = 0.28;
+      const dLen = Math.hypot(tb.disp.x, tb.disp.z);
+      if (dLen > maxDisp) {
+        const s = maxDisp / dLen;
+        tb.disp.x *= s;
+        tb.disp.z *= s;
+      }
+
+      tb.pos.copy(tb.basePos).add(tb.disp);
+
+      if (dLen < 0.002 && Math.hypot(tb.vel.x, tb.vel.z) < 0.01) {
+        tb.disp.set(0, 0, 0);
+        tb.vel.set(0, 0, 0);
+        tb.pos.copy(tb.basePos);
+        tb.active = false;
+      }
+
+      dummy.position.copy(tb.pos);
+      dummy.quaternion.copy(tb.quat);
+      dummy.updateMatrix();
+      this.tireInst.setMatrixAt(tb.idx, dummy.matrix);
+      dirty = true;
+    }
+
+    if (dirty) {
+      this.tireInst.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -856,8 +1030,45 @@ export class Track {
   _buildScenery() {
     this._buildGrandstands();
     this._buildBrakingMarkers();
+    this._buildSpeedBollards();
     this._buildTrees();
     this._buildFloodlights();
+  }
+
+  _buildSpeedBollards() {
+    // Periodic FIA red/white striped reflector bollards along both barriers for strong peripheral speed cues
+    const N = this.sampleCount;
+    const step = Math.max(6, Math.round(N / (this.totalLength / 22)));
+    const entries = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < N; i += step) {
+        entries.push({ sample: this.samples[i], side, idx: i });
+      }
+    }
+
+    const postGeo = new THREE.BoxGeometry(0.16, 1.35, 0.16);
+    const postMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.15 });
+    const inst = new THREE.InstancedMesh(postGeo, postMat, entries.length);
+    const dummy = new THREE.Object3D();
+    const basisMat = new THREE.Matrix4();
+    const cRed = new THREE.Color('#ef4444');
+    const cWhite = new THREE.Color('#f8fafc');
+
+    entries.forEach((e, idx) => {
+      const s = e.sample;
+      const p = s.pos.clone()
+        .addScaledVector(s.right, e.side * (this.barrierOffset + 0.55))
+        .addScaledVector(s.normal, 0.72);
+      dummy.position.copy(p);
+      basisMat.makeBasis(s.right, s.normal, s.tangent);
+      dummy.quaternion.setFromRotationMatrix(basisMat);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx, dummy.matrix);
+      inst.setColorAt(idx, idx % 2 === 0 ? cRed : cWhite);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    this.group.add(inst);
   }
 
   _buildGrandstands() {
@@ -922,7 +1133,7 @@ export class Track {
 
       if (prevCurv < 0.004 && currCurv > 0.013) {
         const turnSign = Math.sign(this.samples[i].curvature);
-        const side = -turnSign; // Place boards on outside of upcoming corner
+        const side = turnSign || 1; // Outside of upcoming corner
         const dists = [
           { offset: -150, tex: tex150 },
           { offset: -100, tex: tex100 },
@@ -1081,5 +1292,294 @@ export class Track {
     arms.instanceMatrix.needsUpdate = true;
     heads.instanceMatrix.needsUpdate = true;
     this.group.add(poles, arms, heads);
+  }
+
+  _buildRacingLine() {
+    const N = this.sampleCount;
+    const segLen = this.totalLength / N;
+    const maxOffset = Math.max(1.5, this.halfWidth - 2.15);
+
+    // 1. Minimum-Curvature Optimal Racing Line Optimizer (Out -> Apex -> Out, flat straights, smooth chicanes)
+    // Subsample to M=150 macro nodes (~12-16m spacing), relax biharmonic curvature energy + tiny straightness term
+    const M = 150;
+    const step = N / M;
+    const baseP = new Array(M);
+    const baseR = new Array(M);
+    for (let m = 0; m < M; m++) {
+      const s = this.samples[Math.floor(m * step) % N];
+      baseP[m] = s.pos;
+      baseR[m] = s.right;
+    }
+
+    const alpha = new Float32Array(M);
+    const qx = new Float32Array(M);
+    const qz = new Float32Array(M);
+
+    const syncQ = () => {
+      for (let m = 0; m < M; m++) {
+        qx[m] = baseP[m].x + baseR[m].x * alpha[m];
+        qz[m] = baseP[m].z + baseR[m].z * alpha[m];
+      }
+    };
+    syncQ();
+
+    const wCurv = 0.985;
+    const wLen = 0.015;
+    const relax = 0.55;
+
+    for (let iter = 0; iter < 650; iter++) {
+      for (let m = 0; m < M; m++) {
+        const m2p = (m - 2 + M) % M;
+        const m1p = (m - 1 + M) % M;
+        const m1n = (m + 1) % M;
+        const m2n = (m + 2) % M;
+
+        // Exact biharmonic minimizer of sum |Q_{i-1} - 2 Q_i + Q_{i+1}|^2
+        const cx = (4 * (qx[m1p] + qx[m1n]) - (qx[m2p] + qx[m2n])) / 6;
+        const cz = (4 * (qz[m1p] + qz[m1n]) - (qz[m2p] + qz[m2n])) / 6;
+
+        // Shortest-path midpoint term keeps straights razor-straight
+        const lx = 0.5 * (qx[m1p] + qx[m1n]);
+        const lz = 0.5 * (qz[m1p] + qz[m1n]);
+
+        const tx = wCurv * cx + wLen * lx;
+        const tz = wCurv * cz + wLen * lz;
+
+        const targetAlpha = (tx - baseP[m].x) * baseR[m].x + (tz - baseP[m].z) * baseR[m].z;
+        const clamped = Math.max(-maxOffset, Math.min(maxOffset, targetAlpha));
+        alpha[m] += (clamped - alpha[m]) * relax;
+
+        qx[m] = baseP[m].x + baseR[m].x * alpha[m];
+        qz[m] = baseP[m].z + baseR[m].z * alpha[m];
+      }
+    }
+
+    // Cubic Catmull-Rom upsampling from M=240 nodes back to N=1200 samples
+    const smoothLat = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const u = (i / N) * M;
+      const m1 = Math.floor(u) % M;
+      const t = u - Math.floor(u);
+      const a0 = alpha[(m1 - 1 + M) % M];
+      const a1 = alpha[m1];
+      const a2 = alpha[(m1 + 1) % M];
+      const a3 = alpha[(m1 + 2) % M];
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const val =
+        0.5 *
+        (2 * a1 +
+          (-a0 + a2) * t +
+          (2 * a0 - 5 * a1 + 4 * a2 - a3) * t2 +
+          (-a0 + 3 * a1 - 3 * a2 + a3) * t3);
+      smoothLat[i] = Math.max(-maxOffset, Math.min(maxOffset, val));
+    }
+
+    // 2. Build 3D racing line points & compute exact curvature along the optimal path
+    const linePts = [];
+    for (let i = 0; i < N; i++) {
+      const s = this.samples[i];
+      linePts.push(s.pos.clone().addScaledVector(s.right, smoothLat[i]));
+    }
+
+    const idealSpeed = new Float32Array(N);
+    // Matched closely to our GT3 car's true asphalt grip + aero downforce (~20 m/s^2 low speed, ~25 m/s^2 high speed)
+    const aLatBase = 19.8;
+    const aLatAero = 0.00115; // downforce contribution per (m/s)^2
+    const maxStraightSpeed = 90; // ~324 km/h
+    const curvWin = 6;
+
+    for (let i = 0; i < N; i++) {
+      const pPrev = linePts[(i - curvWin + N) % N];
+      const pCurr = linePts[i];
+      const pNext = linePts[(i + curvWin) % N];
+      const v1x = pCurr.x - pPrev.x;
+      const v1z = pCurr.z - pPrev.z;
+      const v2x = pNext.x - pCurr.x;
+      const v2z = pNext.z - pCurr.z;
+      const a1 = Math.atan2(v1x, v1z);
+      const a2 = Math.atan2(v2x, v2z);
+      let dA = a2 - a1;
+      while (dA > Math.PI) dA -= Math.PI * 2;
+      while (dA < -Math.PI) dA += Math.PI * 2;
+      const ds = Math.max(0.5, (Math.hypot(v1x, v1z) + Math.hypot(v2x, v2z)) * 0.5);
+      const lineCurv = Math.abs(dA) / ds;
+
+      if (lineCurv > aLatAero + 0.0005) {
+        const vCorner = Math.sqrt(aLatBase / (lineCurv - aLatAero));
+        idealSpeed[i] = Math.min(maxStraightSpeed, Math.max(16, vCorner));
+      } else {
+        idealSpeed[i] = maxStraightSpeed;
+      }
+    }
+
+    // Backward braking propagation around closed loop using true GT3 braking capacity (with ~10% reaction margin)
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = N - 1; i >= 0; i--) {
+        const vNext = idealSpeed[(i + 1) % N];
+        // Speed-dependent braking decel: carbon-ceramic brakes + aero drag/downforce
+        const aBrake = 19.6 + 0.0012 * vNext * vNext;
+        const vMaxEntry = Math.sqrt(vNext * vNext + 2 * aBrake * segLen);
+        if (vMaxEntry < idealSpeed[i]) {
+          idealSpeed[i] = vMaxEntry;
+        }
+      }
+    }
+
+    // Store ideal line data (targetSpeed = exact max safe speed at each point)
+    this.idealLine = [];
+    for (let i = 0; i < N; i++) {
+      this.idealLine.push({
+        lateral: smoothLat[i],
+        targetSpeed: idealSpeed[i],
+      });
+    }
+
+    // 3. Build continuous 3D ribbon mesh with dynamic vertex colors & chevron texture
+    const ribbonHalfW = 0.85;
+    const positions = new Float32Array((N + 1) * 2 * 3);
+    const normals = new Float32Array((N + 1) * 2 * 3);
+    const uvs = new Float32Array((N + 1) * 2 * 2);
+    const colors = new Float32Array((N + 1) * 2 * 3);
+    const indices = [];
+
+    for (let i = 0; i <= N; i++) {
+      const idx = i % N;
+      const s = this.samples[idx];
+      const lat = smoothLat[idx];
+      const center = s.pos.clone()
+        .addScaledVector(s.right, lat)
+        .addScaledVector(s.normal, 0.065);
+      const leftPt = center.clone().addScaledVector(s.right, -ribbonHalfW);
+      const rightPt = center.clone().addScaledVector(s.right, ribbonHalfW);
+
+      const vi = i * 2;
+      positions[vi * 3] = leftPt.x;
+      positions[vi * 3 + 1] = leftPt.y;
+      positions[vi * 3 + 2] = leftPt.z;
+      positions[(vi + 1) * 3] = rightPt.x;
+      positions[(vi + 1) * 3 + 1] = rightPt.y;
+      positions[(vi + 1) * 3 + 2] = rightPt.z;
+
+      normals[vi * 3] = s.normal.x;
+      normals[vi * 3 + 1] = s.normal.y;
+      normals[vi * 3 + 2] = s.normal.z;
+      normals[(vi + 1) * 3] = s.normal.x;
+      normals[(vi + 1) * 3 + 1] = s.normal.y;
+      normals[(vi + 1) * 3 + 2] = s.normal.z;
+
+      const v = (i / N) * (this.totalLength / 6.5);
+      uvs[vi * 2] = 0;
+      uvs[vi * 2 + 1] = v;
+      uvs[(vi + 1) * 2] = 1;
+      uvs[(vi + 1) * 2 + 1] = v;
+
+      // Baseline color (green until player speed exceeds targetSpeed ahead)
+      const c = this._rlColorGreen;
+      colors[vi * 3] = c.r;
+      colors[vi * 3 + 1] = c.g;
+      colors[vi * 3 + 2] = c.b;
+      colors[(vi + 1) * 3] = c.r;
+      colors[(vi + 1) * 3 + 1] = c.g;
+      colors[(vi + 1) * 3 + 2] = c.b;
+
+      if (i < N) {
+        indices.push(vi, vi + 1, vi + 2);
+        indices.push(vi + 1, vi + 3, vi + 2);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    const colorAttr = new THREE.BufferAttribute(colors, 3);
+    colorAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('color', colorAttr);
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: createRacingLineTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+
+    this.racingLineMesh = new THREE.Mesh(geo, mat);
+    this.racingLineMesh.renderOrder = 3;
+    this.racingLineMesh.visible = this.racingLineVisible;
+    this.group.add(this.racingLineMesh);
+  }
+
+  _computeLineColor(lineNode, referenceSpeedMs) {
+    const c = this._rlTmpColor;
+    // Honest physics comparison: overspeed = how much faster player is than safe targetSpeed at this point
+    const overspeed = referenceSpeedMs - lineNode.targetSpeed;
+
+    if (overspeed <= -1.4) {
+      // Safe to stay full throttle!
+      c.copy(this._rlColorGreen);
+    } else if (overspeed < 1.6) {
+      // Approaching exact braking point -> smooth green to yellow warning
+      const t = (overspeed + 1.4) / 3.0;
+      c.copy(this._rlColorGreen).lerp(this._rlColorYellow, t);
+    } else if (overspeed < 5.5) {
+      // Braking point reached -> yellow to bright red!
+      const t = (overspeed - 1.6) / 3.9;
+      c.copy(this._rlColorYellow).lerp(this._rlColorRed, t);
+    } else {
+      c.copy(this._rlColorRed);
+    }
+    return c;
+  }
+
+  setRacingLineVisible(visible) {
+    this.racingLineVisible = Boolean(visible);
+    if (this.racingLineMesh) {
+      this.racingLineMesh.visible = this.racingLineVisible;
+    }
+  }
+
+  updateRacingLine(playerSpeedMs, playerSampleIdx) {
+    if (!this.racingLineMesh || !this.racingLineVisible || this.idealLine.length === 0) return;
+
+    const N = this.sampleCount;
+    const colorAttr = this.racingLineMesh.geometry.attributes.color;
+    const arr = colorAttr.array;
+
+    // Update 240 samples ahead (~320m) dynamically based on player's real current speed
+    const behind = 20;
+    const ahead = 240;
+    const refSpeed = Math.max(10, playerSpeedMs);
+
+    for (let offset = -behind; offset <= ahead; offset++) {
+      const idx = ((playerSampleIdx + offset) % N + N) % N;
+      const node = this.idealLine[idx];
+      const col = this._computeLineColor(node, refSpeed);
+
+      const vi = idx * 2;
+      arr[vi * 3] = col.r;
+      arr[vi * 3 + 1] = col.g;
+      arr[vi * 3 + 2] = col.b;
+      arr[(vi + 1) * 3] = col.r;
+      arr[(vi + 1) * 3 + 1] = col.g;
+      arr[(vi + 1) * 3 + 2] = col.b;
+
+      if (idx === 0) {
+        const lastVi = N * 2;
+        arr[lastVi * 3] = col.r;
+        arr[lastVi * 3 + 1] = col.g;
+        arr[lastVi * 3 + 2] = col.b;
+        arr[(lastVi + 1) * 3] = col.r;
+        arr[(lastVi + 1) * 3 + 1] = col.g;
+        arr[(lastVi + 1) * 3 + 2] = col.b;
+      }
+    }
+
+    colorAttr.needsUpdate = true;
   }
 }

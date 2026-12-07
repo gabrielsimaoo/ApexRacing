@@ -32,13 +32,13 @@ export class AIController {
     const immediateCurv = Math.abs(this.track.getSampleAtDistance(car.trackS + 10).curvature);
     const effectiveCurv = Math.max(maxUpcomingCurv, immediateCurv * 0.95);
 
-    // Target cornering speed from lateral acceleration limit (~14-16 m/s^2 for GT3)
-    const maxLatG = (13.8 + this.skill * 3.8);
+    // Target cornering speed from lateral acceleration limit (~16-20 m/s^2 for GT3 slicks)
+    const maxLatG = (15.5 + this.skill * 4.4);
     let targetSpeed = 95;
     if (effectiveCurv > 0.0022) {
       targetSpeed = Math.sqrt(maxLatG / effectiveCurv);
     }
-    targetSpeed = Math.min(90, Math.max(16, targetSpeed * (0.94 + this.skill * 0.08)));
+    targetSpeed = Math.min(92, Math.max(16, targetSpeed * (0.94 + this.skill * 0.08)));
 
     // Obstacle / traffic avoidance & overtaking
     this.laneTimer -= dt;

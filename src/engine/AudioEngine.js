@@ -14,6 +14,9 @@ export class AudioEngine {
     this.tireFilter = null;
     this.tireGain = null;
 
+    this.windFilter = null;
+    this.windGain = null;
+
     this.kerbGain = null;
     this.basePitch = 58;
     this.toneMode = 'v10';
@@ -105,6 +108,19 @@ export class AudioEngine {
     noiseSrc.connect(this.tireFilter);
     this.tireFilter.connect(this.tireGain);
     this.tireGain.connect(this.masterGain);
+
+    // High-speed aerodynamic wind rush layer (amplifies sense of speed above 120 km/h)
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 480;
+    this.windFilter.Q.value = 0.85;
+
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0;
+
+    noiseSrc.connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.masterGain);
     noiseSrc.start();
 
     // Kerb rumble oscillator
@@ -140,6 +156,7 @@ export class AudioEngine {
     if (paused) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.05);
       this.tireGain.gain.setTargetAtTime(0, now, 0.05);
+      if (this.windGain) this.windGain.gain.setTargetAtTime(0, now, 0.05);
       this.kerbGain.gain.setTargetAtTime(0, now, 0.05);
       return;
     }
@@ -162,20 +179,29 @@ export class AudioEngine {
     const eVol = 0.22 + physics.throttle * 0.22 + rpmNorm * 0.14;
     this.engineGain.gain.setTargetAtTime(eVol, now, 0.03);
 
-    // Tire squeal / gravel noise
-    if (physics.offTrack && physics.speedMs > 4) {
+    // Tire squeal / grass & gravel rumble (responds smoothly to partial grassFactor)
+    if (physics.grassFactor > 0.05 && physics.speedMs > 3) {
       this.tireFilter.type = 'lowpass';
-      this.tireFilter.frequency.setTargetAtTime(420, now, 0.04);
-      const g = Math.min(0.32, (physics.speedMs / 35) * 0.28);
+      this.tireFilter.frequency.setTargetAtTime(360 + physics.speedMs * 6, now, 0.04);
+      const g = Math.min(0.36, (physics.speedMs / 28) * 0.30 * (0.45 + 0.55 * physics.grassFactor));
       this.tireGain.gain.setTargetAtTime(g, now, 0.04);
     } else {
       this.tireFilter.type = 'bandpass';
-      this.tireFilter.frequency.setTargetAtTime(1080 + physics.slipIntensity * 320, now, 0.04);
-      this.tireGain.gain.setTargetAtTime(physics.slipIntensity * 0.26, now, 0.04);
+      const skid = Math.max(physics.slipIntensity, physics.brakeSkidIntensity * 0.85);
+      this.tireFilter.frequency.setTargetAtTime(1060 + skid * 360, now, 0.04);
+      this.tireGain.gain.setTargetAtTime(skid * 0.26, now, 0.04);
+    }
+
+    // High-speed aerodynamic wind rush
+    if (this.windGain && this.windFilter) {
+      const windNorm = Math.max(0, (physics.speedKmh - 110) / 200);
+      const windVol = Math.min(0.24, windNorm * windNorm * 0.20 + physics.draftFactor * 0.07 * windNorm);
+      this.windFilter.frequency.setTargetAtTime(380 + windNorm * 920 + physics.draftFactor * 260, now, 0.05);
+      this.windGain.gain.setTargetAtTime(windVol, now, 0.05);
     }
 
     // Kerb rumble
-    const kerbVol = physics.onKerb && physics.speedMs > 6 ? Math.min(0.14, physics.speedMs / 160) : 0;
+    const kerbVol = physics.onKerb && physics.speedMs > 6 ? Math.min(0.15, physics.speedMs / 150) : 0;
     this.kerbGain.gain.setTargetAtTime(kerbVol, now, 0.02);
   }
 
@@ -210,19 +236,28 @@ export class AudioEngine {
     osc.stop(now + 0.11);
   }
 
-  playCrash(intensity = 0.5) {
+  playCrash(intensity = 0.5, type = 'rail') {
     if (!this.initialized || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.18);
-    g.gain.setValueAtTime(Math.min(0.4, intensity * 0.45), now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    if (type === 'tire') {
+      // Heavy rubber tire-wall thump
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(92, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.19);
+      g.gain.setValueAtTime(Math.min(0.46, 0.14 + intensity * 0.44), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+      g.gain.setValueAtTime(Math.min(0.42, intensity * 0.45), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    }
     osc.connect(g);
     g.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.22);
+    osc.stop(now + 0.23);
   }
 }

@@ -11,6 +11,7 @@
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
+  <canvas id="speed-fx-canvas"></canvas>
 
   <!-- MENU / GARAGE OVERLAY -->
   <div id="menu-overlay" class="overlay">
@@ -76,6 +77,7 @@
             <button id="toggle-tcs" class="pill active">TCS: ON</button>
             <button id="toggle-abs" class="pill active">ABS: ON</button>
             <button id="toggle-gear" class="pill active">Câmbio: AUTO</button>
+            <button id="toggle-line" class="pill active">Traçado: ON</button>
           </div>
         </div>
 
@@ -90,6 +92,7 @@
           <span><b>V/X</b> Olhar p/ trás</span>
           <span><b>Q/E</b> Marchas</span>
           <span><b>C</b> Câmera</span>
+          <span><b>L</b> Traçado</span>
           <span><b>R</b> Reposicionar</span>
         </div>
       </section>
@@ -126,6 +129,7 @@
       </div>
 
       <div class="hud-actions">
+        <button id="hud-line-btn" class="active" title="Ligar/Desligar Traçado de Ajuda (L)">〰 Traçado (L)</button>
         <button id="hud-lookback-btn" title="Segure para Olhar para Trás (V ou X)">🪞 Olhar Trás (V)</button>
         <button id="hud-cam-btn" title="Trocar Câmera (C)">📷 <span id="hud-cam-name">Perseguição GT</span></button>
         <button id="hud-mute-btn" title="Silenciar Áudio (M)">🔊</button>

@@ -81,6 +81,7 @@ lookBackBtn.addEventListener('pointerup', () => setLookBackHold(false));
 lookBackBtn.addEventListener('pointerleave', () => setLookBackHold(false));
 lookBackBtn.addEventListener('pointercancel', () => setLookBackHold(false));
 
+document.getElementById('hud-line-btn')?.addEventListener('click', () => engine.toggleRacingLine());
 document.getElementById('hud-cam-btn').addEventListener('click', () => engine.cycleCamera());
 document.getElementById('hud-mute-btn').addEventListener('click', (e) => {
   const muted = engine.toggleMute();

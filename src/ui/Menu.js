@@ -23,6 +23,7 @@ export class Menu {
       tcs: true,
       abs: true,
       autoGear: true,
+      racingLine: true,
     };
 
     this._renderCars();
@@ -195,6 +196,15 @@ export class Menu {
       gearBtn.classList.toggle('active', this.options.autoGear);
       gearBtn.textContent = `Câmbio: ${this.options.autoGear ? 'AUTO' : 'MANUAL'}`;
     });
+
+    const lineBtn = document.getElementById('toggle-line');
+    if (lineBtn) {
+      lineBtn.addEventListener('click', () => {
+        this.options.racingLine = !this.options.racingLine;
+        lineBtn.classList.toggle('active', this.options.racingLine);
+        lineBtn.textContent = `Traçado: ${this.options.racingLine ? 'ON' : 'OFF'}`;
+      });
+    }
 
     document.getElementById('start-race-btn').addEventListener('click', () => {
       this.callbacks.onStartRace?.({

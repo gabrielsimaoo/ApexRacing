@@ -24,6 +24,7 @@ export class HUD {
       document.getElementById('hud-s3'),
     ];
     this.camNameEl = document.getElementById('hud-cam-name');
+    this.lineBtn = document.getElementById('hud-line-btn');
     this.leaderboardEl = document.getElementById('hud-leaderboard');
 
     this.lightsBanner = document.getElementById('start-lights-banner');
@@ -92,8 +93,12 @@ export class HUD {
   }
 
   update(data) {
-    const { player, standings, track, raceElapsed, totalLaps, raceStarted, cameraName } = data;
+    const { player, standings, track, raceElapsed, totalLaps, raceStarted, cameraName, racingLineEnabled } = data;
     const p = player.physics;
+
+    if (this.lineBtn && racingLineEnabled !== undefined) {
+      this.lineBtn.classList.toggle('active', Boolean(racingLineEnabled));
+    }
 
     const playerRank = standings.findIndex((r) => r.isPlayer) + 1;
     this.posEl.textContent = `P${playerRank}`;
