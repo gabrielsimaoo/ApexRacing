@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APEX GT — Grand Touring Championship</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./dist/apex-gt.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- MENU / GARAGE OVERLAY -->
+  <div id="menu-overlay" class="overlay">
+    <header class="menu-header">
+      <div class="brand">
+        <span class="brand-tag">GT3 WORLD SERIES</span>
+        <h1>APEX <span>GT</span></h1>
+      </div>
+      <div class="best-lap-badge" id="menu-best-lap">
+        RECORDE DA PISTA: <strong>--:--.---</strong>
+      </div>
+    </header>
+
+    <div class="menu-grid">
+      <section class="panel garage-panel">
+        <div class="panel-title">GARAGEM GT3</div>
+        <div id="car-list" class="car-list"></div>
+        <div id="car-specs" class="car-specs"></div>
+      </section>
+
+      <section class="panel setup-panel">
+        <div class="panel-title">CIRCUITO &amp; CORRIDA</div>
+        <div id="track-list" class="track-list"></div>
+
+        <div class="track-preview-box">
+          <canvas id="track-preview-canvas" width="240" height="145"></canvas>
+          <div id="track-meta" class="track-meta"></div>
+        </div>
+
+        <div class="race-options">
+          <div class="opt-row">
+            <label>Voltas</label>
+            <div class="seg-group" data-opt="laps">
+              <button data-val="3" class="active">3</button>
+              <button data-val="5">5</button>
+              <button data-val="8">8</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <label>Grid (IA)</label>
+            <div class="seg-group" data-opt="aiCount">
+              <button data-val="5">6 Carros</button>
+              <button data-val="7" class="active">8 Carros</button>
+              <button data-val="11">12 Carros</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <label>Dificuldade</label>
+            <div class="seg-group" data-opt="difficulty">
+              <button data-val="rookie">Amador</button>
+              <button data-val="pro" class="active">GT Pro</button>
+              <button data-val="ace">Endurance</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <label>Horário</label>
+            <div class="seg-group" data-opt="timeOfDay">
+              <button data-val="day" class="active">Dia</button>
+              <button data-val="night">Noite</button>
+            </div>
+          </div>
+          <div class="opt-row toggles">
+            <button id="toggle-tcs" class="pill active">TCS: ON</button>
+            <button id="toggle-abs" class="pill active">ABS: ON</button>
+            <button id="toggle-gear" class="pill active">Câmbio: AUTO</button>
+          </div>
+        </div>
+
+        <button id="start-race-btn" class="cta-btn">
+          <span>IR PARA O GRID DE LARGADA</span>
+          <span class="cta-arrow">▶</span>
+        </button>
+
+        <div class="controls-mini">
+          <span><b>W/S</b> ou <b>↑/↓</b> Acelerar/Frear</span>
+          <span><b>A/D</b> ou <b>←/→</b> Direção</span>
+          <span><b>V/X</b> Olhar p/ trás</span>
+          <span><b>Q/E</b> Marchas</span>
+          <span><b>C</b> Câmera</span>
+          <span><b>R</b> Reposicionar</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- IN-RACE HUD -->
+  <div id="hud-overlay" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-box pos-box">
+        <div class="lbl">POSIÇÃO</div>
+        <div class="val"><span id="hud-pos">P1</span><small id="hud-total-cars">/8</small></div>
+      </div>
+
+      <div class="hud-box lap-box">
+        <div class="lbl">VOLTA</div>
+        <div class="val"><span id="hud-lap">1</span><small id="hud-total-laps">/3</small></div>
+      </div>
+
+      <div class="hud-box timing-box">
+        <div class="timing-row">
+          <span>ATUAL</span>
+          <strong id="hud-curr-lap">00:00.000</strong>
+        </div>
+        <div class="timing-row">
+          <span>MELHOR</span>
+          <strong id="hud-best-lap" class="purple">--:--.---</strong>
+        </div>
+        <div class="sector-pills">
+          <span id="hud-s1" class="sec">S1 --.-</span>
+          <span id="hud-s2" class="sec">S2 --.-</span>
+          <span id="hud-s3" class="sec">S3 --.-</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="hud-lookback-btn" title="Segure para Olhar para Trás (V ou X)">🪞 Olhar Trás (V)</button>
+        <button id="hud-cam-btn" title="Trocar Câmera (C)">📷 <span id="hud-cam-name">Perseguição GT</span></button>
+        <button id="hud-mute-btn" title="Silenciar Áudio (M)">🔊</button>
+        <button id="hud-pause-btn" title="Pausar (Esc)">⏸</button>
+      </div>
+    </div>
+
+    <div id="hud-leaderboard" class="leaderboard"></div>
+
+    <div id="start-lights-banner" class="start-lights hidden">
+      <div class="lights-row">
+        <span class="light-dot" data-idx="0"></span>
+        <span class="light-dot" data-idx="1"></span>
+        <span class="light-dot" data-idx="2"></span>
+        <span class="light-dot" data-idx="3"></span>
+        <span class="light-dot" data-idx="4"></span>
+      </div>
+      <div id="start-lights-text" class="lights-text">PREPARE-SE NO GRID</div>
+    </div>
+
+    <div id="hud-toast" class="hud-toast hidden"></div>
+
+    <div class="minimap-box">
+      <canvas id="minimap-canvas" width="180" height="180"></canvas>
+    </div>
+
+    <div class="telemetry-cluster">
+      <div id="draft-badge" class="draft-badge hidden">⚡ VÁCUO ATIVO</div>
+      <div class="tach-card">
+        <div class="shift-leds" id="shift-leds">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="tach-main">
+          <svg class="rpm-arc" viewBox="0 0 180 110">
+            <path class="arc-bg" d="M 20 95 A 70 70 0 1 1 160 95" />
+            <path id="rpm-arc-fill" class="arc-fill" d="M 20 95 A 70 70 0 1 1 160 95" />
+          </svg>
+          <div class="gear-speed">
+            <div id="hud-gear" class="gear">1</div>
+            <div class="speed-wrap">
+              <span id="hud-speed">0</span>
+              <small>KM/H</small>
+            </div>
+          </div>
+        </div>
+        <div class="pedals-assists">
+          <div class="pedal-bar">
+            <span>FRE</span>
+            <div class="bar-track"><div id="bar-brake" class="bar-fill brake"></div></div>
+          </div>
+          <div class="pedal-bar">
+            <span>ACE</span>
+            <div class="bar-track"><div id="bar-throttle" class="bar-fill throttle"></div></div>
+          </div>
+          <div class="assist-flags">
+            <span id="flag-tcs" class="flag on">TCS</span>
+            <span id="flag-abs" class="flag on">ABS</span>
+            <span id="flag-gear" class="flag on">AUTO</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MODAL -->
+  <div id="pause-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>CORRIDA PAUSADA</h2>
+      <p>Pressione <b>ESC</b> ou clique abaixo para continuar</p>
+      <div class="modal-btns">
+        <button id="btn-resume" class="cta-btn">CONTINUAR CORRIDA</button>
+        <button id="btn-restart" class="sec-btn">REINICIAR LARGADA</button>
+        <button id="btn-exit-menu" class="sec-btn danger">VOLTAR À GARAGEM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS MODAL -->
+  <div id="results-modal" class="modal hidden">
+    <div class="modal-card results-card">
+      <div class="res-header">
+        <span class="brand-tag">BANDEIRADA FINAL</span>
+        <h2 id="res-title">P1 — VITÓRIA HISTÓRICA!</h2>
+      </div>
+      <div id="res-table" class="res-table"></div>
+      <div class="modal-btns row">
+        <button id="btn-race-again" class="cta-btn">CORRER NOVAMENTE</button>
+        <button id="btn-back-garage" class="sec-btn">GARAGEM / PISTAS</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./dist/apex-gt.iife.js"></script>
+</body>
+</html>
