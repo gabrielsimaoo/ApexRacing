@@ -5,7 +5,8 @@ FEITO - Melhorar a relação entre velocidade e marcha, primeira vai até muito 
 FEITO - Mais percepção de velocidade; 
 FEITO - Traçado de ajuda para ver onde frear; 
 FEITO - Melhorar o design dos carros; 
-Bots seguirem melhor o traçado real, pararem de sair da pista.
+Nerfar o freio e não travar o pneu quando frear no modo ABS;
+Bots seguirem melhor o traçado real, pararem de sair da pista e deixar eles mais rápidos;
 Melhorar a física do carro, as vezes passa por dentro dos outros carros, e quando bater em outros carros, danificar ambos (níveis de dano
 por cada batida, perdendo desempenho) e sair fumaça se estiver muito quebrado.
 Poder trocar a cor do carro;
